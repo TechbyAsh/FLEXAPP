@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "FLEX-by-YF",
+    "slug": "FLEX-by-YF",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "myapp",
+    "userInterfaceStyle": "automatic",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.flexfitapp",
+      "jsEngine": "hermes"
+    },
+    "android": {
+      "package": "com.flexfitapp",
+      "jsEngine": "hermes"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "tsconfigPaths": true
+    }
+  }
+}
