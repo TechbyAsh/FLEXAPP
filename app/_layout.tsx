@@ -6,6 +6,8 @@ import { ThemeProvider } from '../context/ThemeContext';
 import {AuthProvider} from '../context/authContext'
 import { OnboardingProvider } from '../context/OnboardingContext';
 import { NutritionProvider } from '../context/NutritionContext';
+import { HabitProvider } from '../context/HabitContext';
+import { JournalProvider } from '../context/JournalContext';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -54,15 +56,19 @@ export default function RootLayout() {
       <OnboardingProvider>
         <AuthProvider>
           <NutritionProvider>
-            <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: {
-                  backgroundColor: '#121212',
-                },
-              }}
-            />
+            <HabitProvider>
+              <JournalProvider>
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: {
+                      backgroundColor: '#121212',
+                    },
+                  }}
+                />
+              </JournalProvider>
+            </HabitProvider>
           </NutritionProvider>
         </AuthProvider>
       </OnboardingProvider>

@@ -1,6 +1,8 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
+import { TouchableOpacity, View, StyleSheet, Platform } from 'react-native';
+import { BlurView } from 'expo-blur';
 
 export default function TabLayout() {
   const theme = useTheme();
@@ -8,19 +10,46 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#4ADE80',
-        tabBarInactiveTintColor: '#707070',
+        tabBarActiveTintColor: '#BFFF00',
+        tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.9)',
         tabBarStyle: {
-          backgroundColor: '#161B22',
-          borderTopColor: '#252A33',
-          borderTopWidth: 1,
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
           position: 'absolute',
-          height: 80,
+          height: 90,
           paddingTop: 10,
-          paddingBottom: 20,
+          paddingBottom: 25,
+          paddingHorizontal: 15,
+          marginHorizontal: 20,
+          marginBottom: 20,
+          borderRadius: 40,
+          borderWidth: 1.5,
+          borderColor: 'rgba(255, 255, 255, 0.3)',
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: 0.5,
+          shadowRadius: 20,
+          elevation: 15,
+          overflow: 'hidden',
         },
+        tabBarBackground: () => null,
+        tabBarItemStyle: {
+          borderRadius: 30,
+          marginHorizontal: 3,
+          paddingVertical: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
+          marginTop: 4,
+          marginBottom: 0,
+        },
+        tabBarIconStyle: {
+          marginTop: 5,
+        },
+        tabBarShowLabel: true,
+        tabBarActiveBackgroundColor: 'rgba(255, 255, 255, 0.2)',
+        tabBarInactiveBackgroundColor: 'transparent',
         headerStyle: {
           backgroundColor: '#0D1117',
         },
@@ -41,35 +70,27 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="workouts"
+        name="habits"
         options={{
-          title: 'Workouts',
-          tabBarIcon: ({ color }) => <Ionicons name="barbell-outline" size={24} color={color} />,
-          headerTitle: "My Workouts",
+          title: 'Habits',
+          tabBarIcon: ({ color }) => <Ionicons name="checkmark-circle-outline" size={24} color={color} />,
+          headerShown: false,
         }}
       />
       <Tabs.Screen
         name="nutrition"
         options={{
-          title: 'Nutrition',
-          tabBarIcon: ({ color }) => <Ionicons name="nutrition-outline" size={24} color={color} />,
+          title: 'Meals',
+          tabBarIcon: ({ color }) => <Ionicons name="restaurant-outline" size={24} color={color} />,
           headerShown: false,
         }}
       />
       <Tabs.Screen
-        name="schedule"
+        name="journal"
         options={{
-          title: 'Schedule',
-          tabBarIcon: ({ color }) => <Ionicons name="calendar-outline" size={24} color={color} />,
-          headerTitle: "My Schedule",
-        }}
-      />
-       <Tabs.Screen
-        name="analytics"
-        options={{
-          title: 'Analytics',
-          tabBarIcon: ({ color }) => <Ionicons name="bar-chart-outline" size={24} color={color} />, //Using a more appropriate icon
-          headerTitle: "Analytics",
+          title: 'Journal',
+          tabBarIcon: ({ color }) => <Ionicons name="book-outline" size={24} color={color} />,
+          headerShown: false,
         }}
       />
       <Tabs.Screen
@@ -78,6 +99,18 @@ export default function TabLayout() {
           title: 'Profile',
           tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={24} color={color} />,
           headerShown: false,
+        }}
+      />
+      <Tabs.Screen
+        name="workouts"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="analytics"
+        options={{
+          href: null,
         }}
       />
     </Tabs>
