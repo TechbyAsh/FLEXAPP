@@ -1,4 +1,3 @@
-
 import { useState, useContext } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
@@ -6,67 +5,52 @@ import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import {registerUser} from '../../services/authService'
-import {AuthContext} from '../../context/authContext'
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import Backendless from 'backendless';
-import { saveOnboardingData
- } from '@/services/onboarding.service';
-import { useOnboarding } from '@/context/OnboardingContext';
-
-import { loadPendingOnboardingData, saveOnboardingDataRecord, 
-  linkOnboardingDataToUser, clearPendingOnboardingData } from '../../services/onboarding.service'
-import { OnboardingData } from '@/context/OnboardingContext/onBoarding.types';
-
-
+import { AuthContext } from '../../context/authContext';
 
 export default function SignupScreen() {
   const theme = useTheme();
-  const {register} = useContext(AuthContext) || {};
-  const { setUser, setUserId } = useContext(AuthContext)!;
-  const { onboardingData} = useOnboarding()!;
+  const auth = useContext(AuthContext);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  
-
 
   const handleSignup = async () => {
-    console.log('Sign Up button pressed');
+    if (!auth) {
+      setErrorMessage('Authentication system error. Please try again later.');
+      return;
+    }
+    if (!email || !password || !name) {
+      setErrorMessage('Please enter your name, email, and password.');
+      return;
+    }
+
     setLoading(true);
     setErrorMessage('');
-  
+
     try {
-      console.log("Calling register function...");
-      const user = await registerUser(email, password, name, true);
-      console.log("✅ Registered user:", user);
-  
-      setUser(user);
-      setUserId(user.objectId);
-  
-      await AsyncStorage.setItem("user", JSON.stringify(user));
-      await AsyncStorage.setItem("userId", user.objectId);
-      console.log("✅ Saved user and userId to AsyncStorage");
-  
-      // Handle onboarding linkage
-      const pendingOnboarding = await loadPendingOnboardingData();
-      if (pendingOnboarding) {
-        console.log('✅ Found pending onboarding data, syncing...');
-        const savedOnboardingRecord = await saveOnboardingDataRecord(pendingOnboarding as OnboardingData);
-        await linkOnboardingDataToUser(user.objectId, savedOnboardingRecord.objectId);
-        await clearPendingOnboardingData();
-      } else {
-        console.log('ℹ️ No pending onboarding data found');
+      const result = await auth.register(email, password, name);
+
+      if (result.isSignUpComplete) {
+        // Auto-confirmed (rare in this user pool); attempt direct login.
+        try {
+          await auth.login(email, password);
+          router.replace('/(tabs)');
+          return;
+        } catch (loginError) {
+          console.warn('Auto-login after signup failed, sending to confirmation:', loginError);
+        }
       }
-  
-      console.log("✅ Navigating to home...");
-      router.replace("/(tabs)");
-    } catch (error) {
-      console.error("❌ Signup error:", error);
-      setErrorMessage(error.message);
+
+      router.replace({
+        pathname: '/(auth)/confirm',
+        params: { email },
+      });
+    } catch (error: any) {
+      console.error('Signup error:', error);
+      setErrorMessage(error?.message ?? 'Signup failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -151,13 +135,18 @@ export default function SignupScreen() {
               </Text>
             </View>
 
+            {errorMessage ? (
+              <Text style={[styles.errorText, { color: 'red' }]}>{errorMessage}</Text>
+            ) : null}
+
             {/* Signup Button */}
-            <TouchableOpacity 
-              style={[styles.signupButton, { backgroundColor: theme.colors.secondary }]}
+            <TouchableOpacity
+              style={[styles.signupButton, { backgroundColor: theme.colors.secondary, opacity: loading ? 0.6 : 1 }]}
               onPress={handleSignup}
+              disabled={loading}
             >
               <Text style={[styles.signupButtonText, { color: theme.colors.primary, fontFamily: theme.typography.fontFamily.bold }]}>
-                Sign Up
+                {loading ? 'Creating Account…' : 'Sign Up'}
               </Text>
             </TouchableOpacity>
 
@@ -326,5 +315,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
     opacity: 0.7,
+  },
+  errorText: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 12,
   },
 });

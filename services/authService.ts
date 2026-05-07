@@ -1,147 +1,306 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Backendless from './backendless';
+import {
+  signUp as amplifySignUp,
+  signIn as amplifySignIn,
+  signOut as amplifySignOut,
+  confirmSignUp as amplifyConfirmSignUp,
+  resendSignUpCode as amplifyResendSignUpCode,
+  getCurrentUser as amplifyGetCurrentUser,
+  fetchAuthSession,
+  fetchUserAttributes,
+  updateUserAttributes,
+} from 'aws-amplify/auth';
 
-export interface CustomUser {
+export interface FlexAuthUser {
+  userId: string;
   email: string;
   name: string;
-  objectId: string;
-  hasCompletedOnboarding: boolean;
-  [key: string]: any;
+  emailVerified: boolean;
+  attributes: Record<string, string>;
+}
+
+export interface RegisterResult {
+  userId: string | null;
+  isSignUpComplete: boolean;
+  nextStep: string;
+  email: string;
+}
+
+const STORAGE_KEYS = {
+  user: 'user',
+  userId: 'userId',
+  pendingConfirmationEmail: 'pendingConfirmationEmail',
+} as const;
+
+function mapAmplifyError(error: unknown, fallback: string): Error {
+  const err = error as { name?: string; message?: string };
+  if (err?.name === 'UserNotConfirmedException' || err?.name === 'UserNotConfirmedError') {
+    return new Error('Your account is not confirmed yet. Please enter the verification code we sent to your email.');
+  }
+  if (err?.name === 'NotAuthorizedException') {
+    return new Error('Invalid email or password. Please try again.');
+  }
+  if (err?.name === 'UserNotFoundException') {
+    return new Error('No account found with that email.');
+  }
+  if (err?.name === 'UsernameExistsException') {
+    return new Error('An account with that email already exists.');
+  }
+  if (err?.name === 'CodeMismatchException') {
+    return new Error('Invalid verification code. Please try again.');
+  }
+  if (err?.name === 'ExpiredCodeException') {
+    return new Error('That verification code has expired. Please request a new one.');
+  }
+  if (err?.name === 'InvalidPasswordException') {
+    return new Error(err.message ?? 'Password does not meet the required policy.');
+  }
+  if (err?.message) {
+    return new Error(err.message);
+  }
+  return new Error(fallback);
+}
+
+async function persistAuthUser(authUser: FlexAuthUser): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.user, JSON.stringify(authUser));
+  await AsyncStorage.setItem(STORAGE_KEYS.userId, authUser.userId);
+}
+
+async function clearAuthStorage(): Promise<void> {
+  await AsyncStorage.multiRemove([
+    STORAGE_KEYS.user,
+    STORAGE_KEYS.userId,
+    STORAGE_KEYS.pendingConfirmationEmail,
+  ]);
+}
+
+async function buildAuthUserFromCognito(): Promise<FlexAuthUser | null> {
+  try {
+    const current = await amplifyGetCurrentUser();
+    const attributes = await fetchUserAttributes();
+    const userId = attributes.sub ?? current.userId;
+
+    return {
+      userId,
+      email: attributes.email ?? '',
+      name: attributes.name ?? attributes.email ?? '',
+      emailVerified: attributes.email_verified === 'true',
+      attributes: attributes as Record<string, string>,
+    };
+  } catch (error) {
+    console.warn('No active Cognito session:', error);
+    return null;
+  }
 }
 
 export const registerUser = async (
   email: string,
   password: string,
   name: string,
-  hasCompletedOnboarding: boolean = false
-): Promise<CustomUser> => {
-  console.log("🟡 registerUser called with:", { email, password, name, hasCompletedOnboarding });
-
+): Promise<RegisterResult> => {
   try {
-    const user = new Backendless.User();
-    user.email = email;
-    user.password = password;
-    user.name = name;
-    user.hasCompletedOnboarding = hasCompletedOnboarding;
+    const result = await amplifySignUp({
+      username: email,
+      password,
+      options: {
+        userAttributes: {
+          email,
+          name,
+        },
+      },
+    });
 
-    const registeredUser = await Backendless.UserService.register(user);
+    await AsyncStorage.setItem(STORAGE_KEYS.pendingConfirmationEmail, email);
 
-    // ✅ Tell TypeScript: this is a CustomUser
-    const typedUser = registeredUser as unknown as CustomUser;
-
-    if (!typedUser?.objectId) {
-      console.warn("❗ Registered user missing objectId. Cannot save to AsyncStorage.");
-      throw new Error("Registration failed: No user ID returned.");
-    }
-
-    await AsyncStorage.setItem('user', JSON.stringify(typedUser));
-    await AsyncStorage.setItem('userId', typedUser.objectId);
-    console.log("✅ Saved user and userId to AsyncStorage");
-
-    return typedUser;
-  } catch (error: any) {
-    console.error("❌ registerUser error:", error.message);
-    throw new Error(error.message);
+    return {
+      userId: result.userId ?? null,
+      isSignUpComplete: result.isSignUpComplete,
+      nextStep: result.nextStep?.signUpStep ?? 'CONFIRM_SIGN_UP',
+      email,
+    };
+  } catch (error) {
+    console.error('registerUser error:', error);
+    throw mapAmplifyError(error, 'Registration failed. Please try again.');
   }
 };
 
+export const confirmRegistration = async (
+  email: string,
+  code: string,
+): Promise<{ isSignUpComplete: boolean; nextStep: string }> => {
+  try {
+    const result = await amplifyConfirmSignUp({
+      username: email,
+      confirmationCode: code,
+    });
 
-  export const loginUser = async (email: string, password: string) => {
-    try {
-      const user = await Backendless.UserService.login(email, password, true);
+    if (result.isSignUpComplete) {
+      await AsyncStorage.removeItem(STORAGE_KEYS.pendingConfirmationEmail);
+    }
 
-      // Store user session
-      await AsyncStorage.setItem('user', JSON.stringify(user));
-      await AsyncStorage.setItem('userId', user.objectId); // Store User ID separately
-  
-      return user;
-    } catch (error) {
-        if (error.code === 3003) {
-          throw new Error('Invalid email or password. Please try again.');
-        } else {
-          throw new Error(error.message);
-        }
-      }
+    return {
+      isSignUpComplete: result.isSignUpComplete,
+      nextStep: result.nextStep?.signUpStep ?? 'DONE',
     };
-  
-  export const logoutUser = async () => {
-    try {
-      await Backendless.UserService.logout();
-      // Clear stored user session
-    await AsyncStorage.removeItem('user');
-    await AsyncStorage.removeItem('userId'); // Clear User ID
-    } catch (error) {
-      throw new Error(error.message);
-    }
-  };
-  
-  export const getCurrentUser = async () => {
-    try {
-      // Check AsyncStorage for stored session
-      const storedUser = await AsyncStorage.getItem('user');
-      if (storedUser) {
-        return JSON.parse(storedUser);
+  } catch (error) {
+    console.error('confirmRegistration error:', error);
+    throw mapAmplifyError(error, 'Could not confirm account. Please try again.');
+  }
+};
+
+export const resendConfirmationCode = async (email: string): Promise<void> => {
+  try {
+    await amplifyResendSignUpCode({ username: email });
+  } catch (error) {
+    console.error('resendConfirmationCode error:', error);
+    throw mapAmplifyError(error, 'Could not resend the verification code.');
+  }
+};
+
+export const loginUser = async (email: string, password: string): Promise<FlexAuthUser> => {
+  try {
+    const result = await amplifySignIn({ username: email, password });
+
+    if (!result.isSignedIn) {
+      const nextStep = result.nextStep?.signInStep ?? 'UNKNOWN';
+      if (nextStep === 'CONFIRM_SIGN_UP') {
+        await AsyncStorage.setItem(STORAGE_KEYS.pendingConfirmationEmail, email);
+        throw new Error('Your account is not confirmed yet. Please enter the verification code we sent to your email.');
       }
-      
-      // If not found, check Backendless session
-      return await Backendless.UserService.getCurrentUser();
-    } catch (error) {
-      return null;
+      throw new Error(`Additional sign-in step required: ${nextStep}`);
     }
-  };
 
-  export const getUserById = async (userId: string) => {
-    try {
-      return await Backendless.Data.of('Users').findById(userId);
-    } catch (error) {
-      console.error("Error fetching user:", error);
-      return null;
+    const authUser = await buildAuthUserFromCognito();
+    if (!authUser) {
+      throw new Error('Sign-in succeeded but the user session could not be loaded.');
     }
-  };
-  
-  // Update user profile
-  export const updateUserProfile = async (userId: string, newData: object) => {
-    try {
-      // Fetch existing user data
-      let user = await Backendless.Data.of('Users').findById(userId);
-      
-      // Merge new data with existing user object
-      const updatedUser = { ...user, ...newData };
-  
-      // Save updated user data
-      await Backendless.Data.of('Users').save(updatedUser);
-      
-      // Update stored session with the new data
-      await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
-  
-      return updatedUser;
-    } catch (error) {
-      console.error("Error updating user profile:", error);
-      throw new Error(error.message);
-    }
-  };
-  
-  export const saveOnboardingData = async (userId: string, onboardingData: Partial<User>) => {
-    try {
-      const user = await Backendless.Data.of('Users').findById(userId);
-      const updatedUser = {
-        ...user,
-        ...onboardingData,
-        hasCompletedOnboarding: true,
-      };
-      return await Backendless.Data.of('Users').save(updatedUser);
-    } catch (error) {
-      console.error('Error saving onboarding data:', error);
-      throw error;
-    }
-  };
 
-  export const checkOnboardingStatus = async (userId: string): Promise<boolean> => {
+    await persistAuthUser(authUser);
+    return authUser;
+  } catch (error) {
+    console.error('loginUser error:', error);
+    throw mapAmplifyError(error, 'Login failed. Please try again.');
+  }
+};
+
+export const logoutUser = async (): Promise<void> => {
+  try {
+    await amplifySignOut();
+  } catch (error) {
+    console.warn('Cognito sign-out warning:', error);
+  } finally {
+    await clearAuthStorage();
+  }
+};
+
+export const getCurrentUser = async (): Promise<FlexAuthUser | null> => {
+  const authUser = await buildAuthUserFromCognito();
+  if (authUser) {
+    await persistAuthUser(authUser);
+    return authUser;
+  }
+
+  const cached = await AsyncStorage.getItem(STORAGE_KEYS.user);
+  if (cached) {
     try {
-      const user = await Backendless.Data.of('Users').findById(userId);
-      return user?.hasCompletedOnboarding === true;
+      return JSON.parse(cached) as FlexAuthUser;
     } catch (error) {
-      console.error('❌ Error checking onboarding status:', error);
-      return false; // default to false if anything fails
+      console.warn('Failed to parse cached user:', error);
     }
-  };
+  }
+  return null;
+};
+
+export const getUserById = async (userId: string): Promise<FlexAuthUser | null> => {
+  // TODO: Replace with API Gateway call to GET /users/{userId} when the FLEX
+  // API stack is implemented. For now this only returns the locally cached
+  // Cognito user when the requested id matches the active session.
+  const current = await getCurrentUser();
+  if (current && current.userId === userId) {
+    return current;
+  }
+  return null;
+};
+
+export const updateUserProfile = async (
+  _userId: string,
+  newData: Record<string, string | number | boolean | undefined>,
+): Promise<FlexAuthUser> => {
+  // TODO: Replace with API Gateway call to PUT /users/{userId} once the FLEX
+  // API stack is in place. For now we update Cognito custom attributes for
+  // values that map to known custom attributes, and leave other fields to be
+  // synced once the profile API exists.
+  const cognitoMappableAttributes = [
+    'name',
+    'email',
+    'custom:fitnessGoal',
+    'custom:experienceLevel',
+    'custom:onboardingComplete',
+    'custom:dateOfBirth',
+    'custom:heightCm',
+    'custom:weightKg',
+  ];
+
+  const userAttributes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(newData)) {
+    if (value === undefined || value === null) continue;
+    if (cognitoMappableAttributes.includes(key)) {
+      userAttributes[key] = String(value);
+    }
+  }
+
+  if (Object.keys(userAttributes).length > 0) {
+    try {
+      await updateUserAttributes({ userAttributes });
+    } catch (error) {
+      console.error('updateUserProfile error:', error);
+      throw mapAmplifyError(error, 'Could not update profile.');
+    }
+  }
+
+  const refreshed = await buildAuthUserFromCognito();
+  if (!refreshed) {
+    throw new Error('Profile updated but session could not be reloaded.');
+  }
+  await persistAuthUser(refreshed);
+  return refreshed;
+};
+
+export const saveOnboardingData = async (
+  userId: string,
+  onboardingData: Record<string, string | number | boolean | undefined>,
+): Promise<FlexAuthUser> => {
+  // TODO: Replace with API Gateway call to PUT /users/{userId}/onboarding once
+  // the FLEX API stack is in place. For now we set the Cognito custom flag and
+  // forward any mappable attributes to updateUserProfile.
+  return updateUserProfile(userId, {
+    ...onboardingData,
+    'custom:onboardingComplete': 'true',
+  });
+};
+
+export const checkOnboardingStatus = async (_userId: string): Promise<boolean> => {
+  // TODO: Replace with API Gateway call to GET /users/{userId}/onboarding once
+  // the FLEX API stack is in place. For now we read the custom Cognito flag.
+  try {
+    const attributes = await fetchUserAttributes();
+    return attributes['custom:onboardingComplete'] === 'true';
+  } catch (error) {
+    console.warn('checkOnboardingStatus error:', error);
+    return false;
+  }
+};
+
+export const getAuthSessionToken = async (): Promise<string | null> => {
+  try {
+    const session = await fetchAuthSession();
+    return session.tokens?.idToken?.toString() ?? null;
+  } catch (error) {
+    console.warn('getAuthSessionToken error:', error);
+    return null;
+  }
+};
+
+export const getPendingConfirmationEmail = async (): Promise<string | null> => {
+  return AsyncStorage.getItem(STORAGE_KEYS.pendingConfirmationEmail);
+};

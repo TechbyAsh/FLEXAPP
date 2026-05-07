@@ -21,38 +21,31 @@ export default function LoginScreen() {
       setErrorMessage('Please enter both email and password.');
       return;
     }
-    
+
     if (!login) {
-      console.error("Login function is undefined!");
       setErrorMessage('Authentication system error. Please try again later.');
       return;
     }
-  
+
     setLoading(true);
     setErrorMessage('');
-  
+
     try {
-      console.log("Calling login function...");
-      const result = await login(email, password); // Call the login function and store result
-      console.log("Login result:", result);
-      console.log("User logged in, navigating to home...");
-      
-      // Try alternative navigation methods if the first doesn't work
-      try {
-        console.log("Attempting navigation with router.replace...");
-        router.replace('/(tabs)');
-      } catch (navError) {
-        console.error("Navigation error with replace:", navError);
-        try {
-          console.log("Trying router.push instead...");
-          router.push('/(tabs)');
-        } catch (pushError) {
-          console.error("Navigation error with push:", pushError);
-        }
+      await login(email, password);
+      router.replace('/(tabs)');
+    } catch (error: any) {
+      const message = error?.message ?? 'Login failed. Please try again.';
+      console.error('Login error:', error);
+
+      if (message.toLowerCase().includes('not confirmed')) {
+        router.replace({
+          pathname: '/(auth)/confirm',
+          params: { email },
+        });
+        return;
       }
-    } catch (error) {
-      console.error("Login error:", error);
-      setErrorMessage(error.message || 'Login failed. Please try again.');
+
+      setErrorMessage(message);
     } finally {
       setLoading(false);
     }

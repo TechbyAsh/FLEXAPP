@@ -2,12 +2,16 @@ import { useFonts } from 'expo-font';
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { configureAmplify } from '../services/awsConfig';
 import { ThemeProvider } from '../context/ThemeContext';
 import {AuthProvider} from '../context/authContext'
 import { OnboardingProvider } from '../context/OnboardingContext';
 import { NutritionProvider } from '../context/NutritionContext';
 import { HabitProvider } from '../context/HabitContext';
 import { JournalProvider } from '../context/JournalContext';
+
+// Initialize Amplify before any auth code runs.
+configureAmplify();
 
 export {
   // Catch any errors thrown by the Layout component.
