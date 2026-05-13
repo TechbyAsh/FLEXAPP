@@ -15,12 +15,16 @@ export interface FlexAwsConfig {
   region: string;
   userPoolId: string;
   userPoolClientId: string;
+  apiUrl: string;
+  apiId: string;
 }
 
 const FLEX_AWS_CONFIG: FlexAwsConfig = {
   region: 'us-east-1',
-  userPoolId: 'REPLACE_WITH_COGNITO_USER_POOL_ID',
-  userPoolClientId: 'REPLACE_WITH_COGNITO_USER_POOL_CLIENT_ID',
+  userPoolId: 'us-east-1_k1gKAvOrA',
+  userPoolClientId: '1muh49rha20avd1b784pl51aki',
+  apiUrl: 'https://pbhxtvgr0f.execute-api.us-east-1.amazonaws.com',
+  apiId: 'pbhxtvgr0f',
 };
 
 let isConfigured = false;

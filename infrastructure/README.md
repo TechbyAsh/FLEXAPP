@@ -6,6 +6,7 @@ This directory contains the AWS CDK TypeScript project for the FLEX serverless b
 
 - **Auth stack**: Amazon Cognito User Pool and mobile app client for email/password authentication.
 - **DynamoDB stack**: User, habit, nutrition, journal, and workout tables for the FLEX data domains.
+- **API stack**: HTTP API (API Gateway v2) with a Cognito JWT authorizer and Lambda handlers for `GET /me`, `PUT /me`, `GET /me/onboarding`, and `PUT /me/onboarding`. Lambda source lives under `lambda/`.
 - **Environment config**: Explicit `dev` and `prod` configuration in `config/environments.ts`.
 
 ## Prerequisites
@@ -74,6 +75,8 @@ The stacks export values needed by future API Gateway and Lambda stacks:
 - Cognito User Pool Client ID
 - DynamoDB table names
 - DynamoDB table ARNs
+- HTTP API base URL (`FlexApiUrl`) and API ID (`FlexApiId`)
+- Routes summary (`FlexApiRoutes`)
 
 ## Notes
 
